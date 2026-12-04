@@ -682,6 +682,7 @@ def check_similar_game(
         if match.compatible and match.score >= 0.75:
             similar_games.append(game)
             
+    copy_store.project_games(db, similar_games)
     return similar_games
 
 @router.post("/", response_model=schemas.VideogameResponse)

@@ -45,6 +45,7 @@ export interface SharedPhysicalItem {
 
 export interface OldCopy {
   id?: string;
+  name?: string | null;
   console: string;
   platform?: string;
   format?: string | null;

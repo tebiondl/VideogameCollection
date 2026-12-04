@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Upload, Loader2, X, Check, Edit2, Search, Gamepad2, HelpCircle } from 'lucide-react';
 import { fetchWithAuth } from '../lib/api';
 import { saveCollectionGame } from '../lib/saveCollectionGame';
+import type { DuplicateCopySelection } from '../lib/duplicateCopies';
 import { SimilarGameModal } from '../components/SimilarGameModal';
 import { TagMultiSelect } from '../components/TagMultiSelect';
 import { CompletionDatePicker } from '../components/CompletionDatePicker';
@@ -489,9 +490,10 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
   };
 
   // Used for updating an active item (Manual or Smart Item editing existing game)
-  const performUpdateNativeData = async (gameId: number) => {
+  const performUpdateNativeData = async (gameId: number, selectedCopies?: DuplicateCopySelection) => {
+    if (isSubmitting || !selectedCopies) return;
     setIsSubmitting(true);
-    setShowFuzzyModal(false);
+    setError('');
     try {
       // If we were editing a SmartItem we apply the editingItem fields. If manual, we apply manual fields.
       const payload = editingItem ? {
@@ -523,9 +525,12 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
       const res = await fetchWithAuth(`/videogames/${gameId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, ...selectedCopies, version: similarGames.find(game => game.id === gameId)?.version })
       });
-      if (!res.ok) throw new Error('Failed to update game');
+      if (!res.ok) {
+        const problem = await res.json().catch(() => null);
+        throw new Error(typeof problem?.detail === 'string' ? problem.detail : 'Failed to update game');
+      }
       navigate('/dashboard/videogames');
     } catch (err: any) {
       setError(err.message);
@@ -1221,6 +1226,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
           matches={similarGames}
           isSaving={isSubmitting}
           error={error}
+          copyDraft={{ copies: activeTab === 'search' ? igdbCopies : copies, old_copies: activeTab === 'search' ? igdbOldCopies : oldCopies }}
           onCancel={() => { if (!isSubmitting) setShowFuzzyModal(false); }}
           onSaveNew={handleSaveAsNew}
           onUpdateExisting={performUpdateNativeData}
@@ -1312,24 +1318,10 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
               </button>
             </div>
 
-            {showFuzzyModal && (
-              <div style={{ marginTop: '2rem', padding: '1.5rem', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)' }}>
-                <h4 className="text-error" style={{ marginBottom: '1rem' }}>Warning: Existing Games Detected!</h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  {similarGames.map(g => (
-                    <div key={g.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span>{g.name} ({g.status})</span>
-                      <button className="btn btn-secondary" style={{ padding: '0.4rem 1rem' }} onClick={() => performUpdateNativeData(g.id)}>
-                        Overwrite existing Game
-                      </button>
-                    </div>
-                  ))}
-                  <button className="btn btn-primary" style={{ marginTop: '1rem' }} onClick={() => { setShowFuzzyModal(false); saveSmartEdit(); }}>
-                    Save as duplicate nonetheless
-                  </button>
-                </div>
-              </div>
-            )}
+            {showFuzzyModal && <SimilarGameModal matches={similarGames} copyDraft={editingItem} isSaving={isSubmitting} error={error}
+              onCancel={() => { if (!isSubmitting) setShowFuzzyModal(false); }}
+              onSaveNew={() => { setShowFuzzyModal(false); void saveSmartEdit(); }}
+              onUpdateExisting={performUpdateNativeData} />}
           </div>
         </div>
       )}

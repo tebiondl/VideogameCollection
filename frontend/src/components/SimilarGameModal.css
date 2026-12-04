@@ -37,6 +37,31 @@
 .similar-copy-dialog { max-width: 650px; }
 .similar-copy-dialog h2 { padding-right: 36px; }
 
+.duplicate-copy-list {
+  border: 0;
+  padding: 0;
+  margin: 1.25rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+}
+
+.duplicate-copy-list legend { font-weight: 600; margin-bottom: .65rem; }
+.duplicate-copy-option {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  padding: .85rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  cursor: pointer;
+}
+.duplicate-copy-option.selected { border-color: var(--accent-primary); }
+.duplicate-copy-option input { margin-top: .25rem; flex-shrink: 0; }
+.duplicate-copy-option span { min-width: 0; overflow-wrap: anywhere; }
+.duplicate-copy-option small { display: block; margin-top: .2rem; }
+
 @media (max-width: 600px) {
   .similar-copy-dialog .match-card { align-items: stretch; flex-direction: column; gap: 16px; }
   .similar-copy-dialog .modal-actions { flex-wrap: wrap; }
