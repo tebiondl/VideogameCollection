@@ -17,16 +17,13 @@ export interface RewindBreakdownRow {
 }
 
 export interface RewindOptions {
-  /** Used to decide which year undated games that are being played belong to. */
+  /** Determines the year for Playing games and the latest valid start year. */
   now?: Date;
   /** The user's personal ranking, best first. Breaks ties between equal ratings. */
   rankingIds?: number[];
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-// Statuses that mean the game was actually played. 'Not Started' and 'Viewed' never count.
-const PLAYED_STATUSES = new Set(['Finished', 'Playing', 'Infinite', 'Stopped']);
-const ACTIVE_STATUSES = new Set(['Playing', 'Infinite']);
 
 export function rewindDateYear(value?: string | null): number | null {
   const match = value?.trim().match(/^(\d{4})(?:$|-)/);
@@ -47,17 +44,39 @@ const isVisible = (game: RewindGame) => !game.hidden && !game.merged_into_game_i
 const validMark = (game: RewindGame): number | null =>
   typeof game.mark === 'number' && game.mark >= 1 && game.mark <= 10 ? game.mark : null;
 
+/** A dated edition can have a different release year from the original publication. */
+function releaseOf(entry: RewindEntry) {
+  const date = entry.game.release_date?.trim();
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const year = rewindDateYear(date);
+    const time = Date.parse(date);
+    if (year && Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date) {
+      return { ...entry, releaseYear: year, releaseDate: date };
+    }
+  }
+  const year = entry.game.publication_year;
+  return year && Number.isInteger(year) && year >= 1950 && year <= 2100
+    ? { ...entry, releaseYear: year, releaseDate: String(year) }
+    : null;
+}
+
 /**
  * The year a game belongs to, or null when it has no place in any rewind.
- * A finished game belongs to the year of its completion date and a stopped game to the
- * year it was last stopped. A game still being played counts for the current year; any
- * other game without a usable date is left out.
+ * Only Playing follows the calendar. Infinite games keep their lifetime hours
+ * in a single rewind, even when Steam reports another session years later.
  */
 export function rewindYearOf(game: RewindGame, currentYear: number): number | null {
-  if (!isVisible(game) || !game.status || !PLAYED_STATUSES.has(game.status)) return null;
-  const dated = rewindDateYear(effectiveCompletionDate(game) ?? effectiveStoppedDate(game));
-  if (dated != null) return dated;
-  return ACTIVE_STATUSES.has(game.status) ? currentYear : null;
+  if (!isVisible(game)) return null;
+  switch (game.status) {
+    case 'Playing': return currentYear;
+    case 'Finished': return rewindDateYear(effectiveCompletionDate(game));
+    case 'Stopped': return rewindDateYear(effectiveStoppedDate(game));
+    case 'Infinite': {
+      const year = game.start_year;
+      return year != null && Number.isInteger(year) && year >= 1950 && year <= currentYear ? year : null;
+    }
+    default: return null;
+  }
 }
 
 /** Years that have something to show, newest first. The current year is always offered. */
@@ -147,15 +166,19 @@ export function buildYearlyRewind(allGames: RewindGame[], year: number, options:
     .sort((a, b) => (a.game.completion_date || '').localeCompare(b.game.completion_date || '') || byName(a, b));
 
   // --- Release dates --------------------------------------------------------
-  const released = played.filter(entry => typeof entry.game.publication_year === 'number' && entry.game.publication_year > 1950)
-    .sort((a, b) => a.game.publication_year! - b.game.publication_year! || byName(a, b));
-  const oldestGame = released[0] || null;
-  const newestGame = released.length > 1 && released.at(-1)!.game.publication_year! > released[0].game.publication_year! ? released.at(-1)! : null;
+  const released = played.map(releaseOf).filter(entry => entry != null);
+  // Within a year, compare known dates rather than treating an unknown day as January 1.
+  const datedYears = new Set(released.filter(entry => entry.releaseDate.length > 4).map(entry => entry.releaseYear));
+  const releases = released.filter(entry => entry.releaseDate.length > 4 || !datedYears.has(entry.releaseYear))
+    .sort((a, b) => a.releaseDate.localeCompare(b.releaseDate) || byName(a, b));
+  const oldestGame = releases[0] || null;
+  const latest = releases.at(-1);
+  const newestGame = latest && latest.releaseDate !== oldestGame?.releaseDate ? latest : null;
   // A release year later than the year played is a remaster or a typo, so it says nothing about age.
-  const ages = released.map(entry => year - entry.game.publication_year!).filter(age => age >= 0);
+  const ages = released.map(entry => year - entry.releaseYear).filter(age => age >= 0);
   const decadeMap = new Map<number, number>();
   released.forEach(entry => {
-    const decade = Math.floor(entry.game.publication_year! / 10) * 10;
+    const decade = Math.floor(entry.releaseYear / 10) * 10;
     decadeMap.set(decade, (decadeMap.get(decade) || 0) + 1);
   });
   const decades = [...decadeMap].sort((a, b) => a[0] - b[0]).map(([decade, games]) => ({ name: `${decade}s`, games }));

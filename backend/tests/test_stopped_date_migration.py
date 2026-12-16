@@ -18,8 +18,9 @@ class StoppedDateMigrationTests(unittest.TestCase):
                 "INSERT INTO videogames (id, name, status, completion_date) VALUES "
                 "(1, 'Stopped', 'Stopped', '2024-08'), (2, 'Stopped undated', 'Stopped', NULL), "
                 "(3, 'Stopped junk', 'Stopped', 'soon'), (4, 'Finished', 'Finished', '2023'), "
-                "(5, 'Playing', 'Playing', '2019')"
+                "(5, 'Playing', 'Playing', '2019'), (6, 'Endless', 'Infinite', '2016')"
             ))
+            connection.execute(text('CREATE TABLE smart_import_items (id INTEGER PRIMARY KEY)'))
         # Loading only the function avoids starting the app and its schedulers,
         # or accessing a real collection database as a side effect of import.
         module = ast.parse((Path(__file__).parents[1] / 'app' / 'main.py').read_text(encoding='utf-8'))
@@ -32,12 +33,17 @@ class StoppedDateMigrationTests(unittest.TestCase):
         with engine.begin() as connection:
             self.assertEqual(connection.execute(query).all(), [
                 (1, '2024-08', '2024-08'), (2, None, None), (3, None, 'soon'), (4, None, '2023'), (5, None, '2019'),
+                (6, None, '2016'),
             ])
+            self.assertIsNone(connection.execute(text('SELECT start_year FROM videogames WHERE id = 6')).scalar_one())
+            connection.execute(text('UPDATE videogames SET start_year = 2011 WHERE id = 6'))
+            connection.execute(text('INSERT INTO smart_import_items (start_year) VALUES (2015)'))
             connection.execute(text("UPDATE videogames SET stopped_date = NULL WHERE id = 1"))
         # Later startups never copy the completion date again.
         namespace['_run_migrations']()
         with engine.connect() as connection:
             self.assertIsNone(connection.execute(text('SELECT stopped_date FROM videogames WHERE id = 1')).scalar_one())
+            self.assertEqual(connection.execute(text('SELECT start_year FROM videogames WHERE id = 6')).scalar_one(), 2011)
 
 
 if __name__ == '__main__':

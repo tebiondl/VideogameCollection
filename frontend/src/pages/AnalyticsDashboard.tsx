@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, BarChart3, CalendarCheck, Clock3, Coins, Copy, Eye, Flame, Gamepad2, Hourglass, Library, Loader2, Medal, Sparkles, Star, Target, Trophy } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { fetchWithAuth } from '../lib/api';
+import { watchVideogameStats } from '../lib/watchVideogameStats';
 import { YearlyRewind } from '../components/YearlyRewind';
 import { VideogamePageHeader } from '../components/VideogamePageHeader';
 import { calculateVideogameStats, topRankedGames, type StatsGame } from '../lib/videogameStats';
@@ -59,33 +59,21 @@ function Columns({ data, name, unit = '' }: { data: Array<{ name: string; value:
 const SECTIONS = [['progress', 'Progress'], ['playtime', 'Playtime'], ['taste', 'Taste'], ['library', 'Library'], ['spending', 'Spending']];
 
 export function AnalyticsDashboard() {
-  const [games, setGames] = useState<StatsGame[]>([]);
+  const [games, setGames] = useState<StatsGame[] | null>(null);
   const [rankingIds, setRankingIds] = useState<number[]>([]);
   const [rankingError, setRankingError] = useState('');
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showRewind, setShowRewind] = useState(false);
-  useEffect(() => {
-    Promise.allSettled([
-      fetchWithAuth('/videogames/').then(async response => {
-        if (!response.ok) throw new Error('Could not load your collection statistics.');
-        return response.json() as Promise<StatsGame[]>;
-      }),
-      fetchWithAuth('/ranking').then(async response => {
-        if (!response.ok) throw new Error('Could not load your ranking.');
-        return response.json() as Promise<{ game_ids: number[] }>;
-      }),
-    ]).then(([collection, ranking]) => {
-      if (collection.status === 'fulfilled') setGames(collection.value);
-      else setError(collection.reason instanceof Error ? collection.reason.message : 'Could not load statistics.');
-      if (ranking.status === 'fulfilled') setRankingIds(ranking.value.game_ids);
-      else setRankingError('Could not load your ranking right now.');
-      setLoading(false);
-    });
-  }, []);
-  const stats = useMemo(() => calculateVideogameStats(games), [games]);
-  const topFive = useMemo(() => topRankedGames(games, rankingIds), [games, rankingIds]);
-  if (showRewind && !loading) return <YearlyRewind games={games} rankingIds={rankingIds} onClose={() => setShowRewind(false)} />;
+  useEffect(() => watchVideogameStats(update => {
+    if (update.games) setGames(update.games);
+    if (update.rankingIds) setRankingIds(update.rankingIds);
+    setError(update.games ? '' : 'Could not load your collection statistics.');
+    setRankingError(update.rankingIds ? '' : 'Could not load your ranking right now.');
+  }), [showRewind]);
+  const loading = !games && !error;
+  const stats = useMemo(() => calculateVideogameStats(games ?? []), [games]);
+  const topFive = useMemo(() => topRankedGames(games ?? [], rankingIds), [games, rankingIds]);
+  if (showRewind && games) return <YearlyRewind games={games} rankingIds={rankingIds} refreshError={error || rankingError} onClose={() => setShowRewind(false)} />;
 
   const year = new Date().getFullYear();
   const statuses = stats.statusCounts.filter(row => row.value);
@@ -94,8 +82,9 @@ export function AnalyticsDashboard() {
 
   return <div className="container vg-support-page vg-stat-page">
     <Link to="/dashboard/videogames" className="vg-back-link"><ArrowLeft size={18} /> Back to Videogames</Link>
-    <VideogamePageHeader eyebrow="Collection insights" icon={<BarChart3 />} title="Statistics" description="A closer look at what you own, what you play, and what you love." actions={<button className="btn btn-primary" disabled={loading || !!error} onClick={() => setShowRewind(true)}><Sparkles size={18} /> Open Yearly Rewind</button>} />
-    {loading ? <div className="vg-stat-loading"><Loader2 className="spinner" size={32} /></div> : error ? <div className="glass-card vg-stat-empty" role="alert">{error}</div> : <>
+    <VideogamePageHeader eyebrow="Collection insights" icon={<BarChart3 />} title="Statistics" description="A closer look at what you own, what you play, and what you love." actions={<button className="btn btn-primary" disabled={!games} onClick={() => setShowRewind(true)}><Sparkles size={18} /> Open Yearly Rewind</button>} />
+    {error && <div className="glass-card vg-stat-empty" role="alert">{error}</div>}
+    {loading ? <div className="vg-stat-loading"><Loader2 className="spinner" size={32} /></div> : games && <>
       <div className="vg-stat-hero">
         <Metric label="Games in collection" value={stats.totalGames} note={`${stats.dlcGames} standalone DLC · ${stats.hiddenGames} hidden`} icon={<Gamepad2 />} />
         <Metric label="Time played" value={`${number(stats.totalPlaytime)} h`} note={`${number(stats.totalPlaytime / 24)} days · Steam time counted once`} icon={<Clock3 />} />

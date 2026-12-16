@@ -4,12 +4,12 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-function load(source, dependencies = {}) {
+function load(source, dependencies = {}, globals = {}) {
   const code = ts.transpileModule(readFileSync(new URL(source, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
-  vm.runInNewContext(code, { exports, require: name => dependencies[name] });
+  vm.runInNewContext(code, { exports, require: name => dependencies[name], ...globals });
   return exports;
 }
 
@@ -80,7 +80,7 @@ test('only games really played in the year make it into the rewind', () => {
   ];
   const result = build(games);
   assert.deepEqual(names(result.played).sort(), [
-    'Endless with an old date', 'Endless without a date', 'Finished this year',
+    'Finished this year',
     'Playing since this year', 'Playing with an old date', 'Playing with an old stop date', 'Playing without a date',
     'Stopped this year',
   ]);
@@ -88,13 +88,36 @@ test('only games really played in the year make it into the rewind', () => {
   assert.deepEqual(names(result.dlcPlayed), ['Expansion']);
   assert.deepEqual(names(result.watched), ['Watched']);
   assert.deepEqual(names(result.abandoned), ['Stopped this year']);
-  assert.deepEqual(plain(result.statuses), [{ name: 'Finished', value: 1 }, { name: 'Playing', value: 4 }, { name: 'Infinite', value: 2 }, { name: 'Stopped', value: 1 }]);
+  assert.deepEqual(plain(result.statuses), [{ name: 'Finished', value: 1 }, { name: 'Playing', value: 4 }, { name: 'Stopped', value: 1 }]);
   // Finished and stopped games reach a past year; games still being played never show up there.
   assert.deepEqual(names(build(games, 2008).played), []);
   assert.deepEqual(names(build(games, 2025).played), ['Finished last year']);
   assert.deepEqual(names(build(games, 2024).abandoned), ['Stopped in 2024']);
   assert.deepEqual(Array.from(rewind.rewindYears(games, NOW)), [2026, 2025, 2024]);
   assert.deepEqual(Array.from(rewind.rewindYears([{ id: 1, name: 'Future', status: 'Finished', completion_date: '2031' }], NOW)), [2026]);
+});
+
+test('Infinite games count once in their chosen start year, even after a later Steam sync', () => {
+  const game = {
+    id: 1, name: 'Isaac', status: 'Infinite', start_year: 2017, completion_date: '2021', stopped_date: '2026',
+    playtime_mode: 'copies', copies: JSON.stringify([{ steam_appid: 42, playtime_hours: 504 }]),
+  };
+  const games = [game, { id: 2, name: 'Adventure', status: 'Playing', playtime_hours: 8 }];
+  assert.deepEqual(Array.from(rewind.rewindYears(games, NOW)), [2026, 2017]);
+  assert.deepEqual(names(build(games).mostPlayed), ['Adventure']);
+  assert.equal(build(games).totalHours, 8);
+  assert.equal(build(games, 2017).totalHours, 504);
+  assert.deepEqual(plain(build(games, 2017).statuses), [{ name: 'Infinite', value: 1 }]);
+  assert.equal(stats.calculateVideogameStats(games, NOW).totalPlaytime, 512);
+  const synced = { ...game, copies: JSON.stringify([{ steam_appid: 42, playtime_hours: 505 }]) };
+  assert.equal(build([synced], 2017).totalHours, 505);
+  assert.equal(build([synced], 2027, { now: new Date(2027, 0, 1) }).totalHours, 0);
+  assert.equal(build([{ ...game, start_year: 2026 }]).totalHours, 504);
+  for (const start_year of [null, undefined, 0, 2027, 2020.5]) {
+    assert.equal(rewind.rewindYearOf({ ...game, start_year }, 2026), null);
+  }
+  assert.equal(rewind.rewindYearOf({ ...game, status: 'Stopped' }, 2026), 2026);
+  assert.equal(rewind.rewindYearOf({ ...game, status: 'Finished' }, 2026), 2021);
 });
 
 test('hours follow the playtime mode and count shared Steam time once', () => {
@@ -167,6 +190,73 @@ test('calendar categories need a month and are hidden for year-only dates', () =
   assert.deepEqual(plain(dated.busiestMonth), { month: 'Mar', games: 2 });
   assert.equal(dated.firstFinish.game.name, 'January');
   assert.equal(dated.lastFinish.game.name, 'March one');
+});
+
+test('newest game follows release dates even if the older game was finished later', () => {
+  const games = [
+    { id: 1, name: 'Zeta', status: 'Finished', completion_date: '2026-12', publication_year: 2026, release_date: '2026-02-01' },
+    { id: 2, name: 'Alpha', status: 'Finished', completion_date: '2026-11', publication_year: 2026, release_date: '2026-11-02' },
+    { id: 3, name: 'Year only', status: 'Playing', publication_year: 2026 },
+  ];
+  const result = build(games);
+  assert.equal(result.newestGame.game.name, 'Alpha');
+  assert.equal(result.newestGame.releaseDate, '2026-11-02');
+  assert.equal(result.oldestGame.game.name, 'Zeta');
+  assert.equal(result.lastFinish.game.name, 'Zeta');
+  assert.equal(build(games.map(game => ({ ...game, release_date: '2026-01-01' }))).newestGame, null);
+});
+
+test('release date takes precedence for release highlights, ages and decades, with a year fallback', () => {
+  const games = [
+    { id: 1, name: 'Original', status: 'Playing', publication_year: 2005, release_date: '2026-02-30' },
+    { id: 2, name: 'New edition', status: 'Playing', publication_year: 1998, release_date: '2026-12-01' },
+    { id: 3, name: 'Date only', status: 'Playing', release_date: '2025-02-10' },
+  ];
+  const result = build(games);
+  assert.equal(result.newestGame.game.name, 'New edition');
+  assert.equal(result.oldestGame.releaseDate, '2005');
+  assert.equal(result.sameYearReleases, 1);
+  assert.equal(result.deepCuts, 1);
+  assert.deepEqual(plain(result.decades), [{ name: '2000s', games: 1 }, { name: '2020s', games: 2 }]);
+  assert.equal(build([games[0], games[2]]).newestGame.game.name, 'Date only');
+  assert.equal(build([{ ...games[0], publication_year: 2026 }, games[2]]).newestGame.releaseDate, '2026');
+});
+
+test('returning to the rewind picks up release edits and ignores a stale response', async () => {
+  const document = new EventTarget();
+  const window = new EventTarget();
+  const old = Promise.withResolvers();
+  const games = [
+    { id: 1, name: 'A', status: 'Playing', release_date: '2026-01-10' },
+    { id: 2, name: 'B', status: 'Playing', release_date: '2026-05-02' },
+  ];
+  let requests = 0;
+  const fetchWithAuth = async url => {
+    if (url === '/ranking') return Response.json({ game_ids: [1, 2] });
+    if (++requests === 2) return old.promise;
+    return Response.json(games);
+  };
+  const { watchVideogameStats } = load('../src/lib/watchVideogameStats.ts',
+    { './api': { fetchWithAuth } }, { document, window, AbortController });
+  const latest = [];
+  const stop = watchVideogameStats(data => latest.push(build(data.games).newestGame.game.name));
+  await new Promise(setImmediate);
+  assert.deepEqual(latest, ['B']);
+  window.dispatchEvent(new Event('focus'));
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  const previous = Response.json(games);
+  games[0].release_date = '2026-08-03';
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  window.dispatchEvent(new Event('focus'));
+  await new Promise(setImmediate);
+  old.resolve(previous);
+  await new Promise(setImmediate);
+  assert.deepEqual(latest, ['B', 'A']);
+  stop();
+  window.dispatchEvent(new Event('focus'));
+  assert.equal(requests, 3);
 });
 
 test('release, tag, platform and completion categories', () => {

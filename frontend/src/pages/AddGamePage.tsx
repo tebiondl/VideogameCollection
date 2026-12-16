@@ -7,6 +7,7 @@ import type { DuplicateCopySelection } from '../lib/duplicateCopies';
 import { SimilarGameModal } from '../components/SimilarGameModal';
 import { TagMultiSelect } from '../components/TagMultiSelect';
 import { CompletionDatePicker } from '../components/CompletionDatePicker';
+import { InfiniteStartYear } from '../components/InfiniteStartYear';
 import { isCompletedStatus } from '../lib/completionDate';
 import { DlcEditor } from '../components/DlcEditor';
 import { OwnedCopiesEditor } from '../components/OwnedCopiesEditor';
@@ -45,6 +46,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
   const [mark, setMark] = useState<number | ''>('');
   const [hype, setHype] = useState<number | ''>('');
   const [completionDate, setCompletionDate] = useState('');
+  const [startYear, setStartYear] = useState<number | null>(null);
   const [pubYear, setPubYear] = useState<number | ''>('');
   const [completionPercentage, setCompletionPercentage] = useState<number | ''>('');
   const [tags, setTags] = useState<string[]>([]);
@@ -71,6 +73,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
   const [igdbHype, setIgdbHype] = useState<number | ''>('');
   const [igdbPlaytimeHours, setIgdbPlaytimeHours] = useState<number | ''>('');
   const [igdbCompletionDate, setIgdbCompletionDate] = useState('');
+  const [igdbStartYear, setIgdbStartYear] = useState<number | null>(null);
   const [igdbCompletionPct, setIgdbCompletionPct] = useState<number | ''>('');
   const [igdbTags, setIgdbTags] = useState<string[]>([]);
   const [igdbDlcs, setIgdbDlcs] = useState('');
@@ -169,6 +172,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
     setIgdbHype('');
     setIgdbPlaytimeHours('');
     setIgdbCompletionDate('');
+    setIgdbStartYear(null);
     setIgdbCompletionPct('');
     setIgdbTags([]);
     setIgdbDlcs('');
@@ -187,6 +191,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
     comments: igdbComments || null,
     image_url: selectedIgdbGame.cover_url || null,
     status: igdbStatus,
+    start_year: igdbStatus === 'Infinite' ? igdbStartYear : undefined,
     playtime_hours: igdbPlaytimeHours !== '' ? igdbPlaytimeHours : null,
     mark: igdbMark !== '' ? igdbMark : null,
     hype: igdbHype !== '' ? igdbHype : null,
@@ -454,6 +459,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
     const payload = {
       name, description: description || null, comments: comments || null, image_url: imageUrl || null,
       status, playtime_hours: playtimeHours !== '' ? playtimeHours : null,
+      start_year: status === 'Infinite' ? startYear : undefined,
       mark: mark !== '' ? mark : null,
       hype: hype !== '' ? hype : null,
       completion_date: completionDate || null, publication_year: pubYear !== '' ? pubYear : null,
@@ -499,6 +505,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
       const payload = editingItem ? {
         name: editingItem.name, description: editingItem.description || null, comments: editingItem.comments || null, image_url: editingItem.image_url || null,
         status: editingItem.status, playtime_hours: editingItem.playtime_hours !== '' ? editingItem.playtime_hours : null,
+        start_year: editingItem.status === 'Infinite' ? editingItem.start_year : undefined,
         mark: editingItem.mark !== '' ? editingItem.mark : null,
         hype: editingItem.hype !== '' ? editingItem.hype : null,
         completion_date: editingItem.completion_date || null, publication_year: editingItem.publication_year !== '' ? editingItem.publication_year : null,
@@ -508,6 +515,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
       } : activeTab === 'search' && selectedIgdbGame ? buildIgdbPayload() : {
         name, description: description || null, comments: comments || null, image_url: imageUrl || null,
         status, playtime_hours: playtimeHours !== '' ? playtimeHours : null,
+        start_year: status === 'Infinite' ? startYear : undefined,
         mark: mark !== '' ? mark : null,
         hype: hype !== '' ? hype : null,
         completion_date: completionDate || null, publication_year: pubYear !== '' ? pubYear : null,
@@ -711,6 +719,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
               <div className="form-group" style={{ flex: 1 }}><label className="form-label">Time shown in collection</label><select className="form-input" value={playtimeMode} onChange={event => setPlaytimeMode(event.target.value as PlaytimeMode)}><option value="user">My added time</option><option value="copies">Sum of copy times</option><option value="combined">Copies + my added time</option></select></div>
             </div>
 
+            {status === 'Infinite' && <InfiniteStartYear value={startYear} onChange={setStartYear} />}
             {isCompletedStatus(status) && (
               <div className="form-group">
                 <label className="form-label">Completion Date</label>
@@ -1167,6 +1176,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
               </div>
 
               {/* Completion Date */}
+              {igdbStatus === 'Infinite' && <InfiniteStartYear value={igdbStartYear} onChange={setIgdbStartYear} />}
               {isCompletedStatus(igdbStatus) && (
                 <div className="form-group">
                   <label className="form-label">Completion Date</label>
@@ -1283,6 +1293,9 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
               />
             </div>
 
+            {editingItem.status === 'Infinite' && (
+              <InfiniteStartYear value={editingItem.start_year} onChange={year => setEditingItem({ ...editingItem, start_year: year })} />
+            )}
             {isCompletedStatus(editingItem.status) && (
               <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                 <label className="form-label">Completion Date</label>

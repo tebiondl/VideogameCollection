@@ -1,6 +1,16 @@
 import json
-from pydantic import BaseModel, Field, field_validator
-from typing import List, Literal
+from datetime import date
+from pydantic import AfterValidator, BaseModel, Field, field_validator
+from typing import Annotated, List, Literal
+
+
+def _validate_start_year(year: int) -> int:
+    if year > date.today().year:
+        raise ValueError("Start year cannot be in the future")
+    return year
+
+
+StartYear = Annotated[int, Field(ge=1950), AfterValidator(_validate_start_year)]
 
 def _normalize_copy_region(item: dict) -> None:
     region = item.get("region")
@@ -41,6 +51,7 @@ class VideogameBase(BaseModel):
     image_url: str | None = None
     status: str = "Not Started"
     stopped_date: str | None = None
+    start_year: StartYear | None = None
     time_spent: str | None = None
     playtime_hours: float | None = None
     playtime_mode: Literal["user", "copies", "combined"] = "user"

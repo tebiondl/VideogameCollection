@@ -60,6 +60,50 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual((saved['status'], saved['mark'], saved['completion_date'], saved['completion_percentage']),
                          ('Viewed', 8, '2026-10', 100))
 
+    def test_infinite_start_year_survives_acquisition_status_edits_and_can_be_cleared(self):
+        wanted = self.create('Endless')
+        response = self.client.post(f"/api/discovery/games/{wanted['id']}/acquire", json={
+            'name': wanted['name'], 'status': 'Infinite', 'start_year': 2017,
+            'platform': 'PC', 'format': 'Digital', 'source': 'Other',
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        url = f"/api/videogames/{response.json()['collection_game_id']}"
+        for changes, expected in [
+            ({'status': 'Playing'}, 2017), ({'status': 'Infinite'}, 2017),
+            ({'start_year': 2018}, 2018), ({'start_year': None}, None),
+        ]:
+            response = self.client.put(url, json={'name': wanted['name'], **changes})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.db.expire_all()
+            self.assertEqual(self.client.get('/api/videogames/').json()[0]['start_year'], expected)
+
+    def test_infinite_start_year_is_optional_and_validated(self):
+        game = {'name': 'Endless', 'status': 'Infinite', 'completion_date': '2012'}
+        for invalid in [1949, date.today().year + 1, 2022.5]:
+            response = self.client.post('/api/videogames/', json={**game, 'start_year': invalid})
+            self.assertEqual(response.status_code, 422)
+        self.assertIsNone(self.client.post('/api/videogames/', json=game).json()['start_year'])
+        saved = self.client.post('/api/videogames/', json={**game, 'start_year': 2016}).json()
+        self.assertEqual((saved['start_year'], saved['completion_date']), (2016, '2012'))
+
+    def test_smart_import_preserves_edited_infinite_start_year(self):
+        from backend.app.models import SmartImportItem, SmartImportSession
+        from backend.app.routers import smart_import_router
+
+        self.client.app.include_router(smart_import_router.router)
+        session = SmartImportSession(user_id=self.user.id, status='pending_review')
+        item = SmartImportItem(session=session, name='Endless')
+        self.db.add(item)
+        self.db.commit()
+        response = self.client.put(f'/api/smart-import/items/{item.id}', json={
+            'name': item.name, 'status': 'Infinite', 'start_year': 2015, 'review_status': 'accepted',
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.db.expire_all()
+        response = self.client.post(f'/api/smart-import/commit/{session.id}')
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.db.query(Videogame).one().start_year, 2015)
+
     def test_acquisition_accepts_viewed_status(self):
         wanted = self.create('Watched adventure')
         response = self.client.post(f"/api/discovery/games/{wanted['id']}/acquire", json={

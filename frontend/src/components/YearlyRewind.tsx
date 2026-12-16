@@ -16,6 +16,7 @@ import './YearlyRewind.css';
 interface YearlyRewindProps {
   games: RewindGame[];
   rankingIds?: number[];
+  refreshError?: string;
   onClose: () => void;
 }
 
@@ -65,9 +66,10 @@ function RewindBars({ rows, byHours }: { rows: RewindBreakdownRow[]; byHours: bo
   );
 }
 
-export function YearlyRewind({ games, rankingIds, onClose }: YearlyRewindProps) {
+export function YearlyRewind({ games, rankingIds, refreshError, onClose }: YearlyRewindProps) {
   const availableYears = useMemo(() => rewindYears(games), [games]);
-  const [selectedYear, setSelectedYear] = useState(availableYears[0]);
+  const [pickedYear, setPickedYear] = useState<number | null>(null);
+  const selectedYear = pickedYear != null && availableYears.includes(pickedYear) ? pickedYear : availableYears[0];
   const rewind = useMemo(() => buildYearlyRewind(games, selectedYear, { rankingIds }), [games, selectedYear, rankingIds]);
   const money = (value: number) => new Intl.NumberFormat(undefined, {
     style: 'currency', currency: rewind.spending?.currency || 'EUR', maximumFractionDigits: value >= 100 ? 0 : 2,
@@ -91,8 +93,8 @@ export function YearlyRewind({ games, rankingIds, onClose }: YearlyRewindProps) 
   if (rewind.longestFinish) moments.push({ id: 'longest', icon: <Hourglass size={15} />, label: 'Longest finish', entry: rewind.longestFinish, detail: `${formatHours(rewind.longestFinish.hours)} to the credits` });
   if (rewind.shortestFinish) moments.push({ id: 'shortest', icon: <Timer size={15} />, label: 'Shortest finish', entry: rewind.shortestFinish, detail: `Done in ${formatHours(rewind.shortestFinish.hours)}` });
   if (rewind.oldestGame && rewind.newestGame) {
-    moments.push({ id: 'oldest', icon: <Gem size={15} />, label: 'Oldest game', entry: rewind.oldestGame, detail: `Released in ${rewind.oldestGame.game.publication_year}` });
-    moments.push({ id: 'newest', icon: <Rocket size={15} />, label: 'Newest game', entry: rewind.newestGame, detail: `Released in ${rewind.newestGame.game.publication_year}` });
+    moments.push({ id: 'oldest', icon: <Gem size={15} />, label: 'Earliest release', entry: rewind.oldestGame, detail: rewind.oldestGame.releaseDate });
+    moments.push({ id: 'newest', icon: <Rocket size={15} />, label: 'Latest release', entry: rewind.newestGame, detail: rewind.newestGame.releaseDate });
   }
   if (rewind.spending?.bestValue) moments.push({ id: 'value', icon: <Coins size={15} />, label: 'Best value', entry: rewind.spending.bestValue.entry, detail: `${money(rewind.spending.bestValue.perHour)} per hour` });
 
@@ -114,7 +116,7 @@ export function YearlyRewind({ games, rankingIds, onClose }: YearlyRewindProps) 
   if (rewind.firstFinish) timeline.push({ id: 'first', icon: <Award />, label: 'First finish', value: rewind.firstFinish.game.name, note: rewind.firstFinish.game.completion_date || '' });
   if (rewind.lastFinish) timeline.push({ id: 'last', icon: <Sparkles />, label: 'Final finish', value: rewind.lastFinish.game.name, note: rewind.lastFinish.game.completion_date || '' });
   if (rewind.busiestMonth) timeline.push({ id: 'month', icon: <Trophy />, label: 'Busiest month', value: MONTH_NAMES[rewind.busiestMonth.month], note: `${plural(rewind.busiestMonth.games, 'game')} finished` });
-  if (rewind.oldestGame && rewind.newestGame) timeline.push({ id: 'range', icon: <CalendarDays />, label: 'Release range', value: `${rewind.oldestGame.game.publication_year} — ${rewind.newestGame.game.publication_year}`, note: 'The eras you visited' });
+  if (rewind.oldestGame && rewind.newestGame) timeline.push({ id: 'range', icon: <CalendarDays />, label: 'Release range', value: `${rewind.oldestGame.releaseDate} — ${rewind.newestGame.releaseDate}`, note: 'The eras you visited' });
   if (rewind.formats.length) timeline.push({ id: 'format', icon: <MonitorPlay />, label: 'Format', value: rewind.formats.map(row => `${row.games} ${row.name.toLocaleLowerCase()}`).join(' · '), note: 'Games you own a copy of' });
 
   // Sections come and go with the data, so they are numbered in the order they end up on screen.
@@ -139,11 +141,12 @@ export function YearlyRewind({ games, rankingIds, onClose }: YearlyRewindProps) 
         <button className="rewind-back" onClick={onClose}><ArrowLeft size={18} /> Statistics</button>
         <div className="rewind-year-picker">
           <CalendarDays size={17} />
-          <select value={selectedYear} onChange={event => setSelectedYear(Number(event.target.value))} aria-label="Rewind year">
+          <select value={selectedYear} onChange={event => setPickedYear(Number(event.target.value))} aria-label="Rewind year">
             {availableYears.map(year => <option key={year} value={year}>{year}</option>)}
           </select>
         </div>
       </nav>
+      {refreshError && <p className="rewind-refresh-error" role="status">{refreshError} Some data may be out of date.</p>}
 
       <header className="rewind-hero">
         <div className="rewind-kicker"><Sparkles size={16} /> Your year in games</div>
@@ -162,7 +165,7 @@ export function YearlyRewind({ games, rankingIds, onClose }: YearlyRewindProps) 
         <section className="rewind-empty">
           <Gamepad2 size={44} />
           <h2>No tracked activity for {selectedYear}</h2>
-          <p>A finished game joins the rewind of the year in its completion date, and a stopped game the year you last stopped it. Games you are playing appear in the current year. Not Started and Viewed games are never included.</p>
+          <p>Finished and Stopped games count in the year you finished or stopped them. Playing games count this year. For Infinite games, choose a start year in your collection to include them in that year's Rewind.</p>
         </section>
       ) : (
         <main className="rewind-content">
@@ -352,7 +355,7 @@ export function YearlyRewind({ games, rankingIds, onClose }: YearlyRewindProps) 
           <footer className="rewind-footer">
             <Sparkles />
             <h2>That was your {selectedYear}.</h2>
-            <p>Playtime is the lifetime total recorded for each game, not only the hours played in {selectedYear}.</p>
+            <p>Playtime shows lifetime totals. Infinite games count only in their start year. Set it in your collection to include them.</p>
             <button onClick={onClose}><ArrowLeft size={18} /> Back to statistics</button>
           </footer>
         </main>

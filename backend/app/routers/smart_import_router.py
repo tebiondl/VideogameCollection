@@ -423,6 +423,7 @@ def commit_session(
             description=item.description,
             image_url=item.image_url,
             status=item.status,
+            start_year=item.start_year,
             time_spent=item.time_spent,
             playtime_hours=item.playtime_hours,
             mark=item.mark,

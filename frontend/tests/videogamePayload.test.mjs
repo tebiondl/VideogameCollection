@@ -29,6 +29,13 @@ test('removing every old copy sends null so persisted history is cleared', () =>
   assert.equal(payload.old_copies, null);
 });
 
+test('editing Infinite games can set or clear the start year without guessing a missing value', () => {
+  const game = { name: 'Isaac', status: 'Infinite' };
+  assert.equal(collectionGameUpdatePayload({ ...game, start_year: 2017 }).start_year, 2017);
+  assert.equal(collectionGameUpdatePayload({ ...game, start_year: null }).start_year, null);
+  assert.equal('start_year' in collectionGameUpdatePayload(game), false);
+});
+
 test('editing other game details preserves the play-next selection', () => {
   const payload = collectionGameUpdatePayload({ name: 'Game', comments: 'Updated notes', play_next: true });
   assert.equal(payload.play_next, true);

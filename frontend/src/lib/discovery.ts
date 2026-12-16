@@ -10,6 +10,7 @@ export interface WantedGame {
 }
 export type WantedDraft = Omit<WantedGame, 'id' | 'source' | 'created_at' | 'updated_at' | 'collection_game_id' | 'steam_wishlist_missing'>;
 export interface AcquireDraft {
+  start_year?: number | null;
   name: string; description: string | null; comments: string | null; image_url: string | null;
   status: string; playtime_hours: number | null; mark: number | null; hype: number | null;
   completion_date: string | null; publication_year: number | null; release_date: string | null;

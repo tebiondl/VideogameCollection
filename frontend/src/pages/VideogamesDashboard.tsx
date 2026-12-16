@@ -7,6 +7,7 @@ import { TagMultiSelect } from '../components/TagMultiSelect';
 import { AdvancedFilterModal, DEFAULT_FILTER_STATE } from '../components/AdvancedFilterModal';
 import type { FilterState, TagGroup, TagRule } from '../components/AdvancedFilterModal';
 import { CompletionDatePicker } from '../components/CompletionDatePicker';
+import { InfiniteStartYear } from '../components/InfiniteStartYear';
 import { effectiveCompletionDate, isCompletedStatus, STOPPED_STATUS, withStatus } from '../lib/completionDate';
 import { DlcEditor } from '../components/DlcEditor';
 import { PaginationControls } from '../components/PaginationControls';
@@ -1019,6 +1020,9 @@ export function VideogamesDashboard() {
                 <div className="form-group" style={{ flex: 1 }}><label className="form-label">Time shown in collection</label><select className="form-input" value={editingGame.playtime_mode || 'user'} onChange={event => setEditingGame({ ...editingGame, playtime_mode: event.target.value })}><option value="user">My added time</option><option value="copies">Sum of copy times</option><option value="combined">Copies + my added time</option></select></div>
               </div>
 
+              {editingGame.status === 'Infinite' && (
+                <InfiniteStartYear value={editingGame.start_year} onChange={year => setEditingGame({ ...editingGame, start_year: year })} />
+              )}
               {isCompletedStatus(editingGame.status) && (
                 <div className="form-group">
                   <label className="form-label">Completion Date</label>

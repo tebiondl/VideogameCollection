@@ -287,6 +287,7 @@ def acquire_game(game_id: int, payload: AcquireInput | None = None, db: Session 
         existing = Videogame(
             user_id=user.id, name=payload.name, description=payload.description, comments=payload.comments,
             image_url=payload.image_url, status=payload.status, playtime_hours=payload.playtime_hours,
+            start_year=payload.start_year,
             playtime_mode="copies" if steam_copy and payload.playtime_hours is None else "user",
             mark=payload.mark, hype=payload.hype, completion_date=payload.completion_date,
             publication_year=payload.publication_year, release_date=payload.release_date,
@@ -741,14 +742,14 @@ def merge_collection_duplicate(
         duplicate_game, retained_game = other_game, current_game
 
     merge_fields = (
-        "description", "comments", "image_url", "status", "stopped_date", "playtime_hours", "playtime_mode",
+        "description", "comments", "image_url", "status", "stopped_date", "start_year", "playtime_hours", "playtime_mode",
         "mark", "hype", "completion_date", "publication_year", "release_date",
         "completion_percentage", "tags", "dlcs", "old_copies", "reviewed", "igdb_id",
     )
     for field in merge_fields:
         default_source = "current" if retained_game.id == current_game.id else "other"
-        # The stop date belongs to the status it was logged for.
-        source_field = "status" if field == "stopped_date" else field
+        # Keep the selected status and its associated dates together.
+        source_field = "status" if field in ("stopped_date", "start_year") else field
         source_name = payload.field_sources.get(source_field, default_source)
         source_game = current_game if source_name == "current" else other_game
         setattr(retained_game, field, getattr(source_game, field))
@@ -1082,7 +1083,7 @@ def restore_steam_copy(trash_id: int, db: Session = Depends(get_db), user: User 
         except (TypeError, ValueError):
             snapshot = {}
         allowed = {
-            "name", "description", "comments", "image_url", "status", "stopped_date", "playtime_hours",
+            "name", "description", "comments", "image_url", "status", "stopped_date", "start_year", "playtime_hours",
             "playtime_mode", "mark", "hype", "completion_date", "publication_year",
             "release_date", "completion_percentage", "tags", "dlcs", "old_copies", "hidden", "reviewed", "igdb_id",
         }

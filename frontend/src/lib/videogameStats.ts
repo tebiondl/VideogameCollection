@@ -6,11 +6,13 @@ export interface StatsGame {
   image_url?: string | null;
   status?: string | null;
   stopped_date?: string | null;
+  start_year?: number | null;
   mark?: number | null;
   hype?: number | null;
   completion_date?: string | null;
   completion_percentage?: number | null;
   publication_year?: number | null;
+  release_date?: string | null;
   playtime_hours?: number | null;
   playtime_mode?: string | null;
   copies?: string | null;

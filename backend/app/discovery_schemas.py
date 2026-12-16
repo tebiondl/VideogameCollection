@@ -3,6 +3,7 @@ from datetime import date, datetime
 from typing import Literal
 from urllib.parse import urlparse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from .schemas import StartYear
 
 
 class WantedInput(BaseModel):
@@ -77,6 +78,7 @@ class AcquireInput(BaseModel):
     comments: str | None = Field(default=None, max_length=20000)
     image_url: str | None = None
     status: Literal["Not Started", "Playing", "Finished", "Viewed", "Stopped", "Infinite"] = "Not Started"
+    start_year: StartYear | None = None
     playtime_hours: float | None = Field(default=None, ge=0)
     mark: int | None = Field(default=None, ge=1, le=10)
     hype: int | None = Field(default=None, ge=1, le=10)

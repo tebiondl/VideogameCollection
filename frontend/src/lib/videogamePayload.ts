@@ -5,6 +5,7 @@ export interface EditableCollectionGame {
   image_url?: string | null;
   status?: string;
   stopped_date?: string | null;
+  start_year?: number | null;
   playtime_hours?: number | null;
   playtime_mode?: string | null;
   mark?: number | null;
@@ -36,6 +37,7 @@ export function collectionGameUpdatePayload(game: EditableCollectionGame) {
     status: game.status || 'Not Started',
     // Left out when unknown so the server keeps the logged date.
     ...(game.stopped_date !== undefined ? { stopped_date: game.stopped_date || null } : {}),
+    ...(game.start_year !== undefined ? { start_year: game.start_year } : {}),
     playtime_hours: game.playtime_hours !== undefined ? game.playtime_hours : null,
     playtime_mode: game.playtime_mode || 'user',
     mark: game.mark || null,

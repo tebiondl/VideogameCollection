@@ -32,6 +32,7 @@ class Videogame(Base):
     status = column_property(Column(String, nullable=False, default="Not Started"), active_history=True)
     # When the game was last stopped (YYYY-MM-DD). Logged automatically on the switch to Stopped.
     stopped_date = column_property(Column(String, nullable=True), active_history=True)
+    start_year = Column(Integer, nullable=True)  # First year played, used by Infinite games in Rewind.
     time_spent = Column(String, nullable=True) # DEPRECATED
     playtime_hours = Column(Float, nullable=True)
     playtime_mode = Column(String, nullable=False, default="user") # user | copies | combined
@@ -161,6 +162,7 @@ class SmartImportItem(Base):
     comments = Column(String, nullable=True)
     image_url = Column(String, nullable=True)
     status = Column(String, nullable=False, default="Not Started")
+    start_year = Column(Integer, nullable=True)
     time_spent = Column(String, nullable=True) # DEPRECATED
     playtime_hours = Column(Float, nullable=True)
     mark = Column(Integer, nullable=True)
