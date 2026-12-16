@@ -334,6 +334,8 @@ def update_item(
         raise HTTPException(status_code=404, detail="Item not found")
 
     update_data = item_update.model_dump(exclude_unset=True)
+    if update_data.get("status") == "Infinite":
+        update_data["start_year"] = schemas.start_year_for_status(item_update, item)
     for key, value in update_data.items():
         setattr(item, key, value)
 

@@ -82,9 +82,25 @@ class DiscoveryTests(unittest.TestCase):
         for invalid in [1949, date.today().year + 1, 2022.5]:
             response = self.client.post('/api/videogames/', json={**game, 'start_year': invalid})
             self.assertEqual(response.status_code, 422)
-        self.assertIsNone(self.client.post('/api/videogames/', json=game).json()['start_year'])
+        self.assertEqual(self.client.post('/api/videogames/', json=game).json()['start_year'], date.today().year)
+        self.assertIsNone(self.client.post('/api/videogames/', json={**game, 'start_year': None}).json()['start_year'])
         saved = self.client.post('/api/videogames/', json={**game, 'start_year': 2016}).json()
         self.assertEqual((saved['start_year'], saved['completion_date']), (2016, '2012'))
+
+    def test_infinite_defaults_only_when_entering_without_a_saved_year(self):
+        game = self.client.post('/api/videogames/', json={'name': 'Endless', 'status': 'Playing'}).json()
+        url = f"/api/videogames/{game['id']}"
+        for changes, expected in [
+            ({'status': 'Infinite'}, date.today().year),
+            ({'start_year': 2014}, 2014),
+            ({'status': 'Playing'}, 2014),
+            ({'status': 'Infinite'}, 2014),
+            ({'start_year': None}, None),
+            ({'status': 'Infinite', 'comments': 'Still playing'}, None),
+        ]:
+            response = self.client.put(url, json={'name': game['name'], **changes})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()['start_year'], expected)
 
     def test_smart_import_preserves_edited_infinite_start_year(self):
         from backend.app.models import SmartImportItem, SmartImportSession

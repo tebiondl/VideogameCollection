@@ -12,6 +12,16 @@ def _validate_start_year(year: int) -> int:
 
 StartYear = Annotated[int, Field(ge=1950), AfterValidator(_validate_start_year)]
 
+
+def start_year_for_status(payload, existing=None) -> int | None:
+    """Default only on entering Infinite. An explicit null opts out of Rewind."""
+    if "start_year" in payload.model_fields_set:
+        return payload.start_year
+    if existing is not None and (existing.start_year is not None or existing.status == "Infinite"):
+        return existing.start_year
+    return date.today().year if payload.status == "Infinite" else None
+
+
 def _normalize_copy_region(item: dict) -> None:
     region = item.get("region")
     if region is not None:

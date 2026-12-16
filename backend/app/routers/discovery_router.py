@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func
 from ..database import get_db
+from ..schemas import start_year_for_status
 from ..models import AppSetting, User, Videogame
 from ..discovery_models import (
     WantedGame, PhysicalRelease, CopyOption, CopyCompatibility, SteamCollectionLink, SteamCopyTrash,
@@ -287,7 +288,7 @@ def acquire_game(game_id: int, payload: AcquireInput | None = None, db: Session 
         existing = Videogame(
             user_id=user.id, name=payload.name, description=payload.description, comments=payload.comments,
             image_url=payload.image_url, status=payload.status, playtime_hours=payload.playtime_hours,
-            start_year=payload.start_year,
+            start_year=start_year_for_status(payload),
             playtime_mode="copies" if steam_copy and payload.playtime_hours is None else "user",
             mark=payload.mark, hype=payload.hype, completion_date=payload.completion_date,
             publication_year=payload.publication_year, release_date=payload.release_date,

@@ -53,6 +53,21 @@ test('stopped games use the day they were last stopped', () => {
   assert.equal(completionDate.withStatus({ status: 'Stopped', stopped_date: '2020' }, 'Playing', now).stopped_date, '2020');
 });
 
+test('selecting Infinite defaults to the local year once and preserves a chosen year', () => {
+  const now = new Date(2026, 0, 1, 0, 1);
+  const game = { id: 1, name: 'Isaac', status: 'Playing', completion_date: '2013' };
+  const infinite = completionDate.withStatus(game, 'Infinite', now);
+  assert.equal(infinite.start_year, 2026);
+  assert.equal(build([infinite]).played.length, 1);
+  const paused = completionDate.withStatus({ ...infinite, start_year: 2017 }, 'Stopped', now);
+  const resumed = completionDate.withStatus(paused, 'Infinite', new Date(2027, 0, 1));
+  assert.equal(resumed.start_year, 2017);
+  assert.equal(build([resumed], 2017).played.length, 1);
+  assert.equal(build([resumed]).played.length, 0);
+  assert.equal(completionDate.withStatus({ ...infinite, start_year: null }, 'Infinite', now).start_year, null);
+  assert.equal(completionDate.withStatus({ ...game, start_year: null }, 'Infinite', now).start_year, 2026);
+});
+
 test('only games really played in the year make it into the rewind', () => {
   const games = [
     { id: 1, name: 'Finished this year', status: 'Finished', completion_date: '2026-02' },

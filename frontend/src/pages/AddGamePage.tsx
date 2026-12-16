@@ -8,7 +8,7 @@ import { SimilarGameModal } from '../components/SimilarGameModal';
 import { TagMultiSelect } from '../components/TagMultiSelect';
 import { CompletionDatePicker } from '../components/CompletionDatePicker';
 import { InfiniteStartYear } from '../components/InfiniteStartYear';
-import { isCompletedStatus } from '../lib/completionDate';
+import { isCompletedStatus, withStatus } from '../lib/completionDate';
 import { DlcEditor } from '../components/DlcEditor';
 import { OwnedCopiesEditor } from '../components/OwnedCopiesEditor';
 import type { ShareTargetGame } from '../components/SharedCopyGames';
@@ -19,6 +19,18 @@ import { copyPlaytimeHours, type PlaytimeMode } from '../lib/ownedCopies';
 import './AddGamePage.css';
 
 const STATUS_OPTIONS = ['Not Started', 'Playing', 'Finished', 'Viewed', 'Stopped', 'Infinite'];
+
+function useNewGameStatus() {
+  const [game, setGame] = useState({ status: STATUS_OPTIONS[0], start_year: null as number | null, yearEdited: false });
+  return {
+    status: game.status,
+    startYear: game.start_year,
+    yearEdited: game.yearEdited,
+    setStatus: (status: string) => setGame(withStatus(game, status)),
+    setStartYear: (year: number | null) => setGame({ ...game, start_year: year, yearEdited: true }),
+    reset: () => setGame({ status: STATUS_OPTIONS[0], start_year: null, yearEdited: false }),
+  };
+}
 
 interface FileConfig {
   filename: string;
@@ -41,12 +53,12 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
   const [description, setDescription] = useState('');
   const [comments, setComments] = useState('');
   const [imageUrl, setImageUrl] = useState('');
-  const [status, setStatus] = useState(STATUS_OPTIONS[0]);
+  const manual = useNewGameStatus();
+  const { status, setStatus, startYear, setStartYear } = manual;
   const [playtimeHours, setPlaytimeHours] = useState<number | ''>('');
   const [mark, setMark] = useState<number | ''>('');
   const [hype, setHype] = useState<number | ''>('');
   const [completionDate, setCompletionDate] = useState('');
-  const [startYear, setStartYear] = useState<number | null>(null);
   const [pubYear, setPubYear] = useState<number | ''>('');
   const [completionPercentage, setCompletionPercentage] = useState<number | ''>('');
   const [tags, setTags] = useState<string[]>([]);
@@ -68,12 +80,12 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
   const [igdbError, setIgdbError] = useState('');
   const [selectedIgdbGame, setSelectedIgdbGame] = useState<any>(null);
   // Fields filled by user after selecting a game from IGDB results
-  const [igdbStatus, setIgdbStatus] = useState(STATUS_OPTIONS[0]);
+  const igdb = useNewGameStatus();
+  const { status: igdbStatus, setStatus: setIgdbStatus, startYear: igdbStartYear, setStartYear: setIgdbStartYear } = igdb;
   const [igdbMark, setIgdbMark] = useState<number | ''>('');
   const [igdbHype, setIgdbHype] = useState<number | ''>('');
   const [igdbPlaytimeHours, setIgdbPlaytimeHours] = useState<number | ''>('');
   const [igdbCompletionDate, setIgdbCompletionDate] = useState('');
-  const [igdbStartYear, setIgdbStartYear] = useState<number | null>(null);
   const [igdbCompletionPct, setIgdbCompletionPct] = useState<number | ''>('');
   const [igdbTags, setIgdbTags] = useState<string[]>([]);
   const [igdbDlcs, setIgdbDlcs] = useState('');
@@ -167,12 +179,11 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
 
   const handleSelectIgdbGame = (game: any) => {
     setSelectedIgdbGame(game);
-    setIgdbStatus(STATUS_OPTIONS[0]);
+    igdb.reset();
     setIgdbMark('');
     setIgdbHype('');
     setIgdbPlaytimeHours('');
     setIgdbCompletionDate('');
-    setIgdbStartYear(null);
     setIgdbCompletionPct('');
     setIgdbTags([]);
     setIgdbDlcs('');
@@ -530,10 +541,15 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
         hidden,
       };
 
+      const existing = similarGames.find(game => game.id === gameId);
+      // The form only learns which existing game was chosen after the duplicate dialog.
+      if (!editingItem && existing?.start_year != null && !(activeTab === 'search' ? igdb : manual).yearEdited) {
+        payload.start_year = existing.start_year;
+      }
       const res = await fetchWithAuth(`/videogames/${gameId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, ...selectedCopies, version: similarGames.find(game => game.id === gameId)?.version })
+        body: JSON.stringify({ ...payload, ...selectedCopies, version: existing?.version })
       });
       if (!res.ok) {
         const problem = await res.json().catch(() => null);
@@ -1258,7 +1274,7 @@ export function AddGamePage({ initialTab = 'search' }: { initialTab?: 'search' |
             <div className="form-row">
               <div className="form-group" style={{ flex: 1 }}>
                 <label className="form-label">Status</label>
-                <select className="form-input" value={editingItem.status} onChange={e => setEditingItem({ ...editingItem, status: e.target.value })}>
+                <select className="form-input" value={editingItem.status} onChange={e => setEditingItem(withStatus(editingItem, e.target.value))}>
                   {STATUS_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                 </select>
               </div>

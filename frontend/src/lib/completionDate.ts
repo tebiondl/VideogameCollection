@@ -25,8 +25,11 @@ function localToday(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-/** Changes a game's status in an editor, logging today as the stop date when it becomes Stopped. */
-export function withStatus<T extends { status?: string | null; stopped_date?: string | null }>(game: T, status: string, now = new Date()): T {
+/** Apply date defaults on a status change, never just from opening the editor. */
+export function withStatus<T extends { status?: string | null; stopped_date?: string | null; start_year?: number | null }>(game: T, status: string, now = new Date()): T {
+  if (status === 'Infinite' && game.status !== status && game.start_year == null) {
+    return { ...game, status, start_year: now.getFullYear() };
+  }
   if (status === STOPPED_STATUS && game.status !== STOPPED_STATUS) return { ...game, status, stopped_date: localToday(now) };
   return { ...game, status };
 }

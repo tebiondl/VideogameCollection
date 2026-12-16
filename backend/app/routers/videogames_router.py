@@ -692,6 +692,7 @@ def create_videogame(
     db: Session = Depends(database.get_db)
 ):
     game_data = game.model_dump()
+    game_data["start_year"] = schemas.start_year_for_status(game)
     game_data.pop("version", None)
     raw_copies = _copies_with_stable_ids(game_data.pop("copies", None))
     game_data["user_modified_at"] = datetime.utcnow()
@@ -725,6 +726,8 @@ def update_videogame(
         raise HTTPException(status_code=404, detail="Game not found or unauthorized")
         
     update_data = game_update.model_dump(exclude_unset=True)
+    if update_data.get("status") == "Infinite":
+        update_data["start_year"] = schemas.start_year_for_status(game_update, db_game)
     previous_parent_id = db_game.parent_game_id
     expected_version = update_data.pop("version", None)
     if expected_version is not None and expected_version != db_game.version:
